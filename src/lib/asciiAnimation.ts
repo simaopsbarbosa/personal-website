@@ -24,7 +24,7 @@ const defaults = {
 
 /** Draws a loaded image as subtly animated ASCII. Returns a cleanup function. */
 export function animateAsciiImage(
-	canvas: HTMLCanvasElement,
+	svg: SVGSVGElement,
 	image: HTMLImageElement,
 	options: AsciiAnimationOptions = {}
 ): () => void {
@@ -54,13 +54,41 @@ export function animateAsciiImage(
 	sample.width = columns;
 	sample.height = rows;
 	const sampleContext = sample.getContext('2d', { willReadFrequently: true });
-	const context = canvas.getContext('2d');
-	if (!sampleContext || !context) throw new Error('Canvas 2D is unavailable.');
+	if (!sampleContext) throw new Error('Canvas 2D is unavailable.');
 
 	sampleContext.drawImage(image, 0, 0, columns, rows);
 	const pixels = sampleContext.getImageData(0, 0, columns, rows).data;
 	const width = columns * settings.cellWidth;
 	const height = rows * settings.lineHeight;
+	svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+	svg.setAttribute('preserveAspectRatio', 'none');
+	svg.setAttribute('fill', settings.color);
+	svg.setAttribute('font-family', 'monospace');
+	svg.setAttribute('font-size', String(settings.fontSize));
+	svg.setAttribute('dominant-baseline', 'text-before-edge');
+	const cells: { element: SVGTextElement; x: number; y: number; base: number }[] = [];
+	const fragment = document.createDocumentFragment();
+	for (let y = 0; y < rows; y++) {
+		for (let x = 0; x < columns; x++) {
+			const pixel = (y * columns + x) * 4;
+			const alpha = pixels[pixel + 3] / 255;
+			if (alpha < 0.12) continue;
+			const brightness =
+				(0.2126 * pixels[pixel] + 0.7152 * pixels[pixel + 1] + 0.0722 * pixels[pixel + 2]) / 255;
+			const element = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+			element.setAttribute('x', String(x * settings.cellWidth));
+			element.setAttribute('y', String(y * settings.lineHeight));
+			element.setAttribute('opacity', String(alpha * settings.opacity));
+			fragment.appendChild(element);
+			cells.push({
+				element,
+				x,
+				y,
+				base: Math.round((1 - brightness) * (settings.characters.length - 1))
+			});
+		}
+	}
+	svg.replaceChildren(fragment);
 
 	const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const characters = settings.characters;
@@ -68,38 +96,16 @@ export function animateAsciiImage(
 	let lastDraw = -Infinity;
 
 	function draw(time: number) {
-		if (!context) return;
-		context.clearRect(0, 0, width, height);
+		for (const { element, x, y, base } of cells) {
+			const wave = motionPreference.matches
+				? 0
+				: settings.shimmer *
+					(Math.sin(x * 0.19 + y * 0.13 + time * 0.0015) +
+						0.5 * Math.sin(x * 0.43 - y * 0.17 + time * 0.001));
+			const characterIndex = Math.max(0, Math.min(characters.length - 1, base + Math.round(wave)));
 
-		for (let y = 0; y < rows; y++) {
-			for (let x = 0; x < columns; x++) {
-				const pixel = (y * columns + x) * 4;
-				const alpha = pixels[pixel + 3] / 255;
-				if (alpha < 0.12) continue;
-
-				const brightness =
-					(0.2126 * pixels[pixel] + 0.7152 * pixels[pixel + 1] + 0.0722 * pixels[pixel + 2]) / 255;
-				const base = Math.round((1 - brightness) * (characters.length - 1));
-				const wave = motionPreference.matches
-					? 0
-					: settings.shimmer *
-						(Math.sin(x * 0.19 + y * 0.13 + time * 0.0015) +
-							0.5 * Math.sin(x * 0.43 - y * 0.17 + time * 0.001));
-				const characterIndex = Math.max(
-					0,
-					Math.min(characters.length - 1, base + Math.round(wave))
-				);
-
-				context.globalAlpha = alpha * settings.opacity;
-				context.fillStyle = settings.color;
-				context.fillText(
-					characters[characterIndex],
-					x * settings.cellWidth,
-					y * settings.lineHeight
-				);
-			}
+			element.textContent = characters[characterIndex];
 		}
-		context.globalAlpha = 1;
 	}
 
 	function tick(time: number) {
@@ -110,18 +116,6 @@ export function animateAsciiImage(
 		frameId = requestAnimationFrame(tick);
 	}
 
-	function resize() {
-		if (!context) return;
-		const bounds = canvas.getBoundingClientRect();
-		const pixelRatio = window.devicePixelRatio || 1;
-		canvas.width = Math.max(1, Math.round(bounds.width * pixelRatio));
-		canvas.height = Math.max(1, Math.round(bounds.height * pixelRatio));
-		context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-		context.font = `${settings.fontSize}px monospace`;
-		context.textBaseline = 'top';
-		draw(0);
-	}
-
 	function updateMotion() {
 		cancelAnimationFrame(frameId);
 		lastDraw = -Infinity;
@@ -130,14 +124,10 @@ export function animateAsciiImage(
 	}
 
 	motionPreference.addEventListener('change', updateMotion);
-	const resizeObserver = new ResizeObserver(resize);
-	resizeObserver.observe(canvas);
-	resize();
 	updateMotion();
 
 	return () => {
 		cancelAnimationFrame(frameId);
 		motionPreference.removeEventListener('change', updateMotion);
-		resizeObserver.disconnect();
 	};
 }

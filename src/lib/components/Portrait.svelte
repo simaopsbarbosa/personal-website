@@ -4,7 +4,7 @@
 	import { animateAsciiImage } from '$lib/asciiAnimation';
 
 	let portrait: HTMLImageElement;
-	let asciiCanvas: HTMLCanvasElement;
+	let asciiSvg: SVGSVGElement;
 	let asciiVisible = $state(false);
 	let stopAnimation: (() => void) | undefined;
 	let silhouetteAlpha: Uint8Array | undefined;
@@ -13,7 +13,7 @@
 		if (!portrait.complete || !portrait.naturalWidth || asciiVisible) return;
 
 		try {
-			stopAnimation = animateAsciiImage(asciiCanvas, portrait, {
+			stopAnimation = animateAsciiImage(asciiSvg, portrait, {
 				columns: 40,
 				framesPerSecond: 16,
 				shimmer: 1,
@@ -87,7 +87,7 @@
 		title="hi ;)"
 	/>
 	<div class="portrait-layer portrait-ascii absolute inset-0" class:ascii-visible={asciiVisible}>
-		<canvas bind:this={asciiCanvas} class="h-full w-full" aria-hidden="true"></canvas>
+		<svg bind:this={asciiSvg} class="h-full w-full" aria-hidden="true"></svg>
 	</div>
 </div>
 
