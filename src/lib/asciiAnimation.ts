@@ -61,12 +61,6 @@ export function animateAsciiImage(
 	const pixels = sampleContext.getImageData(0, 0, columns, rows).data;
 	const width = columns * settings.cellWidth;
 	const height = rows * settings.lineHeight;
-	const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-	canvas.width = Math.round(width * pixelRatio);
-	canvas.height = Math.round(height * pixelRatio);
-	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-	context.font = `${settings.fontSize}px monospace`;
-	context.textBaseline = 'top';
 
 	const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const characters = settings.characters;
@@ -116,6 +110,18 @@ export function animateAsciiImage(
 		frameId = requestAnimationFrame(tick);
 	}
 
+	function resize() {
+		if (!context) return;
+		const bounds = canvas.getBoundingClientRect();
+		const pixelRatio = window.devicePixelRatio || 1;
+		canvas.width = Math.max(1, Math.round(bounds.width * pixelRatio));
+		canvas.height = Math.max(1, Math.round(bounds.height * pixelRatio));
+		context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+		context.font = `${settings.fontSize}px monospace`;
+		context.textBaseline = 'top';
+		draw(0);
+	}
+
 	function updateMotion() {
 		cancelAnimationFrame(frameId);
 		lastDraw = -Infinity;
@@ -124,10 +130,14 @@ export function animateAsciiImage(
 	}
 
 	motionPreference.addEventListener('change', updateMotion);
+	const resizeObserver = new ResizeObserver(resize);
+	resizeObserver.observe(canvas);
+	resize();
 	updateMotion();
 
 	return () => {
 		cancelAnimationFrame(frameId);
 		motionPreference.removeEventListener('change', updateMotion);
+		resizeObserver.disconnect();
 	};
 }

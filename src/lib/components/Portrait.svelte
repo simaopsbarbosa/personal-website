@@ -14,7 +14,7 @@
 
 		try {
 			stopAnimation = animateAsciiImage(asciiCanvas, portrait, {
-				columns: 80,
+				columns: 40,
 				framesPerSecond: 16,
 				shimmer: 1,
 				color: '#000000'
